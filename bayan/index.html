@@ -22,6 +22,7 @@ p{color:var(--mut);font-size:13px}
 <h1>Баянные карточки</h1>
 <div class="row" id="ask"></div>
 <div class="row" id="set"></div>
+<label style="display:flex;gap:8px;align-items:center;margin:0 2px 8px;font-size:15px"><input type="checkbox" id="ex" style="width:20px;height:20px;accent-color:#d9661f">Ноты без своей кнопки (оранжевые)</label>
 <div class="face" id="fn"></div>
 <div class="face" id="fs"></div>
 <div class="face" id="fb"></div>
@@ -38,13 +39,15 @@ const cards=[];
 const CH={C:'C4',D:'D3',E:'E3',F:'F3',G:'G3',A:'A3',B:'B3'};
 for(const [row,m,w] of [[2,'Б','мажор'],[3,'М','минор']])
   'CDEFGAB'.split('').forEach(n=>cards.push({l:n,note:CH[n],row,set:'chord',mark:m,name:RU[n]+' '+w}));
+const OCT={1:'контроктава',3:'малая октава',4:'первая октава'};
+['B1','C3','D3','E3','F3','G3','A3','B3','C4','D4','E4'].forEach(n=>cards.push({l:n[0],note:n,extra:true,name:RU[n[0]]+'<br><span style="font-size:15px">'+OCT[n[1]]+'</span>'}));
 function staff(c){
   const g=16,y=44,d=+c.note[1]*7+STEP[c.note[0]],p=d-18,cx=150;
   let s='';for(let i=0;i<5;i++)s+=`<path d="M10 ${y+i*g}H230" stroke="var(--ink)"/>`;
   s+=`<g fill="var(--ink)"><path d="M22 60C22 46 46 44 46 64C46 82 34 94 20 102" fill="none" stroke="var(--ink)" stroke-width="3.5"/><circle cx="24" cy="60" r="5"/><circle cx="54" cy="52" r="3"/><circle cx="54" cy="68" r="3"/></g>`;
   const ledger=q=>s+=`<path d="M${cx-15} ${y+4*g-q*g/2}H${cx+15}" stroke="var(--ink)"/>`;
   for(let q=-2;q>=p;q-=2)ledger(q);for(let q=10;q<=p;q+=2)ledger(q);
-  s+=`<ellipse cx="${cx}" cy="${y+4*g-p*g/2}" rx="10" ry="7.5" fill="var(--acc)"/>`;
+  s+=`<ellipse cx="${cx}" cy="${y+4*g-p*g/2}" rx="10" ry="7.5" fill="${c.extra?'#d9661f':'var(--acc)'}"/>`;
   if(c.mark)s+=`<text x="${cx}" y="18" text-anchor="middle" font-size="18" font-weight="700" fill="var(--ink)">${c.mark}</text>`;
   return `<svg width="240" height="160" viewBox="0 0 240 160" role="img" aria-label="Нота на басовом стане">${s}</svg>`;
 }
@@ -55,25 +58,26 @@ function buttons(c){
     if(r===1&&n==='C')s+=`<circle cx="${x}" cy="${y}" r="4" fill="${on?'#fff':'var(--ink)'}"/>`;}});
   return `<svg width="230" height="336" viewBox="0 0 230 336" role="img" aria-label="Кнопка на левой клавиатуре">${s}</svg>`;
 }
-let ask='s',set='bass',queue=[],cur,open=false,known=0;
-try{const v=JSON.parse(localStorage.getItem('bayan')||'{}');ask=v.ask||ask;set=v.set||set}catch(e){}
+let ex=false,ask='s',set='bass',queue=[],cur,open=false,known=0;
+try{const v=JSON.parse(localStorage.getItem('bayan')||'{}');ask=v.ask||ask;set=v.set||set;ex=!!v.ex}catch(e){}
 const $=id=>document.getElementById(id);
 function seg(el,items,val,fn){$(el).innerHTML='';for(const [k,t] of items){const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',k===val);b.onclick=()=>fn(k);$(el).appendChild(b)}}
-function save(){try{localStorage.setItem('bayan',JSON.stringify({ask,set}))}catch(e){}}
+function save(){try{localStorage.setItem('bayan',JSON.stringify({ask,set,ex}))}catch(e){}}
 function restart(){
-  save();queue=cards.filter(c=>set==='all'||c.set===set).sort(()=>Math.random()-.5);known=0;
+  save();queue=cards.filter(c=>c.extra?ex:set==='all'||c.set===set).sort(()=>Math.random()-.5);known=0;
   seg('ask',[['s','По ноте'],['b','По кнопке'],['n','По названию']],ask,k=>{ask=k;restart()});
   seg('set',[['bass','Басы'],['chord','Аккорды'],['all','Всё']],set,k=>{set=k;restart()});
   next();
 }
 function next(){cur=queue[0];open=false;draw()}
 function draw(){
+  const q=cur&&cur.extra&&ask==='b'?'s':ask;
   const faces={n:['fn','Название',()=>`<b>${cur.name}</b>`],s:['fs','Нота на стане',()=>staff(cur)],b:['fb','Кнопка',()=>buttons(cur)]};
   $('act').innerHTML='';
   const add=(t,cls,fn)=>{const b=document.createElement('button');b.textContent=t;b.className=cls;b.onclick=fn;$('act').appendChild(b)};
   if(!cur){for(const k in faces)$(faces[k][0]).innerHTML='';$('fn').innerHTML='<b>Колода пройдена!</b>';add('Ещё раз','main',restart);$('info').textContent='';return}
-  for(const k in faces){const [id,label,html]=faces[k],show=open||k===ask;
-    $(id).innerHTML=`<small>${label}</small>`+(show?html():'<div class="q">?</div>');$(id).onclick=show?null:()=>{open=true;draw()}}
+  for(const k in faces){const [id,label,html]=faces[k],show=open||k===q;
+    $(id).innerHTML=`<small>${label}</small>`+(show?(k==='b'&&cur.extra?'<p>Отдельной кнопки на готовой левой руке нет</p>':html()):'<div class="q">?</div>');$(id).onclick=show?null:()=>{open=true;draw()}}
   if(!open)add('Показать ответ','main',()=>{open=true;draw()});
   else{add('Ещё раз','',()=>{queue.splice(Math.min(3,queue.length),0,queue.shift());next()});
        add('Знаю','main',()=>{queue.shift();known++;next()})}
@@ -82,5 +86,6 @@ function draw(){
 $('prev').onclick=()=>{if(queue.length){queue.unshift(queue.pop());next()}};
 $('fwd').onclick=()=>{if(queue.length){queue.push(queue.shift());next()}};
 $('rnd').onclick=()=>{if(queue.length>1){const k=1+Math.floor(Math.random()*(queue.length-1));queue.push(...queue.splice(0,k));next()}};
+$('ex').checked=ex;$('ex').onchange=e=>{ex=e.target.checked;restart()};
 restart();
 </script></body></html>
